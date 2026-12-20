@@ -1,0 +1,6 @@
+{
+  "name": "Kedai Wulan Merindu",
+  "description": "Sistem pemesanan digital, QR Code meja, dan manajemen operasional terintegrasi untuk restoran Sunda Kedai Wulan Merindu di Sipayung, Cipanas, Lebak, Banten.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}

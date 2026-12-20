@@ -1,0 +1,318 @@
+{
+  "entities": {
+    "RestaurantSettings": {
+      "title": "RestaurantSettings",
+      "description": "Public restaurant configuration and editable website content for Kedai Wulan Merindu.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "tagline": { "type": "string", "maxLength": 200 },
+        "description": { "type": "string", "maxLength": 1000 },
+        "logoUrl": { "type": "string", "maxLength": 500 },
+        "heroImageUrl": { "type": "string", "maxLength": 500 },
+        "phone": { "type": "string", "maxLength": 40 },
+        "address": { "type": "string", "maxLength": 400 },
+        "operatingHours": { "type": "string", "maxLength": 200 },
+        "promoText": { "type": "string", "maxLength": 240 },
+        "productionUrl": { "type": "string", "maxLength": 300 },
+        "stockEnabled": { "type": "boolean" },
+        "initialized": { "type": "boolean" },
+        "ownerClaimed": { "type": "boolean" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "tagline",
+        "description",
+        "logoUrl",
+        "heroImageUrl",
+        "phone",
+        "address",
+        "operatingHours",
+        "promoText",
+        "productionUrl",
+        "stockEnabled",
+        "initialized",
+        "ownerClaimed",
+        "updatedAt"
+      ]
+    },
+    "StaffMember": {
+      "title": "StaffMember",
+      "description": "Authorized restaurant staff account authenticated strictly via Email/Password with UID pinning and RBAC.",
+      "type": "object",
+      "properties": {
+        "email": { "type": "string", "format": "email", "minLength": 3, "maxLength": 160 },
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "role": { "type": "string", "enum": ["OWNER", "ADMIN", "KASIR", "DAPUR"] },
+        "isActive": { "type": "boolean" },
+        "uid": { "type": "string", "minLength": 1, "maxLength": 128 },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["email", "name", "role", "isActive", "uid", "createdAt", "updatedAt"]
+    },
+    "Category": {
+      "title": "Category",
+      "description": "Menu category such as Makanan, Ayam dan Olahan, Sup, Sayuran, Minuman, or Menu Lainnya.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["name", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "MenuItem": {
+      "title": "MenuItem",
+      "description": "Digital catalog menu item managed by Admin/Owner.",
+      "type": "object",
+      "properties": {
+        "name": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "description": { "type": "string", "maxLength": 600 },
+        "price": { "type": "number" },
+        "categoryId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "categoryName": { "type": "string", "minLength": 1, "maxLength": 80 },
+        "imageUrl": { "type": "string", "maxLength": 500 },
+        "isAvailable": { "type": "boolean" },
+        "isBestseller": { "type": "boolean" },
+        "isRecommended": { "type": "boolean" },
+        "stock": { "type": "number" },
+        "lowStockThreshold": { "type": "number" },
+        "sortOrder": { "type": "number" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "name",
+        "description",
+        "price",
+        "categoryId",
+        "categoryName",
+        "imageUrl",
+        "isAvailable",
+        "isBestseller",
+        "isRecommended",
+        "stock",
+        "lowStockThreshold",
+        "sortOrder",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "DiningTable": {
+      "title": "DiningTable",
+      "description": "Physical restaurant table linked to a dedicated QR code.",
+      "type": "object",
+      "properties": {
+        "number": { "type": "string", "minLength": 1, "maxLength": 20, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "label": { "type": "string", "minLength": 1, "maxLength": 60 },
+        "area": { "type": "string", "maxLength": 80 },
+        "capacity": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["number", "label", "area", "capacity", "isActive", "createdAt", "updatedAt"]
+    },
+    "GalleryItem": {
+      "title": "GalleryItem",
+      "description": "Restaurant ambiance or food photograph shown on the public landing page.",
+      "type": "object",
+      "properties": {
+        "title": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "caption": { "type": "string", "maxLength": 300 },
+        "imageUrl": { "type": "string", "minLength": 1, "maxLength": 500 },
+        "sortOrder": { "type": "number" },
+        "isActive": { "type": "boolean" },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": ["title", "caption", "imageUrl", "sortOrder", "isActive", "createdAt", "updatedAt"]
+    },
+    "Order": {
+      "title": "Order",
+      "description": "Customer order document. Contains customer PII (name, phone, address); readable strictly by authorized staff.",
+      "type": "object",
+      "properties": {
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "trackingToken": { "type": "string", "minLength": 12, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "customerPhone": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "orderMethod": { "type": "string", "enum": ["MAKAN_DI_TEMPAT", "TAKE_AWAY", "DIBUNGKUS", "DELIVERY"] },
+        "tableNumber": { "type": "string", "maxLength": 40 },
+        "deliveryAddress": { "type": "string", "maxLength": 500 },
+        "notes": { "type": "string", "maxLength": 500 },
+        "items": { "type": "array" },
+        "itemCount": { "type": "number" },
+        "subtotal": { "type": "number" },
+        "total": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["BAYAR_DI_KASIR", "COD"] },
+        "paymentStatus": { "type": "string", "enum": ["BELUM_BAYAR", "LUNAS", "DIBATALKAN"] },
+        "status": { "type": "string", "enum": ["PESANAN_BARU", "DIKONFIRMASI", "SEDANG_DIMASAK", "SIAP_DISAJIKAN", "SELESAI", "DIBATALKAN"] },
+        "kitchenSubStatus": { "type": "string", "enum": ["MENUNGGU", "MULAI_DIMASAK", "SEDANG_DIPROSES", "SIAP_DISAJIKAN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderNumber",
+        "trackingToken",
+        "customerName",
+        "customerPhone",
+        "orderMethod",
+        "tableNumber",
+        "deliveryAddress",
+        "notes",
+        "items",
+        "itemCount",
+        "subtotal",
+        "total",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "kitchenSubStatus",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "OrderStatusPublic": {
+      "title": "OrderStatusPublic",
+      "description": "PII-free public order tracking snapshot keyed by an unguessable trackingToken.",
+      "type": "object",
+      "properties": {
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "orderMethod": { "type": "string", "enum": ["MAKAN_DI_TEMPAT", "TAKE_AWAY", "DIBUNGKUS", "DELIVERY"] },
+        "tableNumber": { "type": "string", "maxLength": 40 },
+        "total": { "type": "number" },
+        "itemCount": { "type": "number" },
+        "paymentMethod": { "type": "string", "enum": ["BAYAR_DI_KASIR", "COD"] },
+        "paymentStatus": { "type": "string", "enum": ["BELUM_BAYAR", "LUNAS", "DIBATALKAN"] },
+        "status": { "type": "string", "enum": ["PESANAN_BARU", "DIKONFIRMASI", "SEDANG_DIMASAK", "SIAP_DISAJIKAN", "SELESAI", "DIBATALKAN"] },
+        "createdAt": { "type": "string", "format": "date-time" },
+        "updatedAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "orderId",
+        "orderNumber",
+        "orderMethod",
+        "tableNumber",
+        "total",
+        "itemCount",
+        "paymentMethod",
+        "paymentStatus",
+        "status",
+        "createdAt",
+        "updatedAt"
+      ]
+    },
+    "Transaction": {
+      "title": "Transaction",
+      "description": "Verified payment receipt record created by Cashier/Admin/Owner.",
+      "type": "object",
+      "properties": {
+        "transactionNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "orderId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "orderNumber": { "type": "string", "minLength": 4, "maxLength": 40 },
+        "customerName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "orderMethod": { "type": "string", "enum": ["MAKAN_DI_TEMPAT", "TAKE_AWAY", "DIBUNGKUS", "DELIVERY"] },
+        "tableNumber": { "type": "string", "maxLength": 40 },
+        "paymentMethod": { "type": "string", "enum": ["BAYAR_DI_KASIR", "COD"] },
+        "items": { "type": "array" },
+        "subtotal": { "type": "number" },
+        "total": { "type": "number" },
+        "amountPaid": { "type": "number" },
+        "changeAmount": { "type": "number" },
+        "cashierEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "cashierName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "transactionNumber",
+        "orderId",
+        "orderNumber",
+        "customerName",
+        "orderMethod",
+        "tableNumber",
+        "paymentMethod",
+        "items",
+        "subtotal",
+        "total",
+        "amountPaid",
+        "changeAmount",
+        "cashierEmail",
+        "cashierName",
+        "createdAt"
+      ]
+    },
+    "StockLog": {
+      "title": "StockLog",
+      "description": "Audit log of manual or operational stock adjustments for a menu item.",
+      "type": "object",
+      "properties": {
+        "menuItemId": { "type": "string", "minLength": 1, "maxLength": 128, "pattern": "^[a-zA-Z0-9_\\-]+$" },
+        "menuItemName": { "type": "string", "minLength": 1, "maxLength": 120 },
+        "change": { "type": "number" },
+        "previousStock": { "type": "number" },
+        "newStock": { "type": "number" },
+        "reason": { "type": "string", "minLength": 1, "maxLength": 240 },
+        "actorEmail": { "type": "string", "minLength": 3, "maxLength": 160 },
+        "createdAt": { "type": "string", "format": "date-time" }
+      },
+      "required": [
+        "menuItemId",
+        "menuItemName",
+        "change",
+        "previousStock",
+        "newStock",
+        "reason",
+        "actorEmail",
+        "createdAt"
+      ]
+    }
+  },
+  "firestore": {
+    "/settings/{settingId}": {
+      "schema": { "$ref": "#/entities/RestaurantSettings" },
+      "description": "Public restaurant settings document (ID: public)."
+    },
+    "/staff/{staffId}": {
+      "schema": { "$ref": "#/entities/StaffMember" },
+      "description": "Authorized staff records keyed by deterministic slug of lowercase email."
+    },
+    "/categories/{categoryId}": {
+      "schema": { "$ref": "#/entities/Category" },
+      "description": "Public menu categories."
+    },
+    "/menu_items/{itemId}": {
+      "schema": { "$ref": "#/entities/MenuItem" },
+      "description": "Public digital menu catalog items."
+    },
+    "/tables/{tableId}": {
+      "schema": { "$ref": "#/entities/DiningTable" },
+      "description": "Public dining tables for QR ordering."
+    },
+    "/gallery_items/{galleryId}": {
+      "schema": { "$ref": "#/entities/GalleryItem" },
+      "description": "Public restaurant gallery photos."
+    },
+    "/orders/{orderId}": {
+      "schema": { "$ref": "#/entities/Order" },
+      "description": "Customer orders containing PII; write-create by customers, read/manage by authorized staff only."
+    },
+    "/order_status/{trackingToken}": {
+      "schema": { "$ref": "#/entities/OrderStatusPublic" },
+      "description": "PII-free public order tracking docs fetched strictly by unguessable token ID."
+    },
+    "/transactions/{transactionId}": {
+      "schema": { "$ref": "#/entities/Transaction" },
+      "description": "Immutable verified payment receipt records created by Cashier/Admin/Owner."
+    },
+    "/stock_logs/{logId}": {
+      "schema": { "$ref": "#/entities/StockLog" },
+      "description": "Audit log of menu item stock adjustments."
+    }
+  }
+}

@@ -1,0 +1,151 @@
+@import "tailwindcss";
+
+@theme {
+  --font-display: "Fraunces", Georgia, Cambria, "Times New Roman", serif;
+  --font-sans: "Plus Jakarta Sans", -apple-system, BlinkMacSystemFont, "Segoe UI", sans-serif;
+  --font-mono: "IBM Plex Mono", ui-monospace, SFMono-Regular, Menlo, monospace;
+
+  /* Official Kedai Wulan Merindu Sundanese Palette */
+  --color-forest: #234D35;
+  --color-deep: #183B2B;
+  --color-botanical: #66845B;
+  --color-bamboo: #F3EBDD;
+  --color-ivory: #FFFDF6;
+  --color-wood: #79563B;
+  --color-gold: #C5A46D;
+  --color-ink: #292A24;
+
+  /* Harmonized structural neutrals */
+  --color-bamboo-soft: #EFE5D3;
+  --color-line: #DDD1BC;
+  --color-line-soft: #EAE0CE;
+  --color-muted: #5A5C50;
+  --color-forest-soft: #E5ECE5;
+}
+
+@layer base {
+  *, *::before, *::after {
+    box-sizing: border-box;
+  }
+
+  html {
+    font-family: var(--font-sans);
+    background-color: var(--color-bamboo);
+    color: var(--color-ink);
+    scroll-behavior: smooth;
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  body {
+    background-color: var(--color-bamboo);
+    color: var(--color-ink);
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+    min-height: 100svh;
+  }
+
+  #root {
+    width: 100%;
+    max-width: 100%;
+    overflow-x: clip;
+  }
+
+  h1, h2, h3, .font-display {
+    font-family: var(--font-display);
+    text-wrap: balance;
+  }
+
+  button, a, input, select, textarea {
+    outline-color: #234D35;
+  }
+
+  *:focus-visible {
+    outline: 2px solid #C5A46D;
+    outline-offset: 2px;
+  }
+}
+
+.tabular-nums {
+  font-variant-numeric: tabular-nums;
+}
+
+/* Very subtle woven bamboo texture (CSS-only, zero external URLs) */
+.bg-bamboo-weave {
+  background-color: #F3EBDD;
+  background-image:
+    repeating-linear-gradient(
+      90deg,
+      rgba(121, 86, 59, 0.028) 0px,
+      rgba(121, 86, 59, 0.028) 1px,
+      transparent 1px,
+      transparent 28px
+    ),
+    repeating-linear-gradient(
+      0deg,
+      rgba(35, 77, 53, 0.02) 0px,
+      rgba(35, 77, 53, 0.02) 1px,
+      transparent 1px,
+      transparent 28px
+    ),
+    radial-gradient(circle at 12% 18%, rgba(197, 164, 109, 0.1), transparent 46%),
+    radial-gradient(circle at 88% 82%, rgba(102, 132, 91, 0.08), transparent 48%);
+}
+
+.bg-deep-weave {
+  background-color: #183B2B;
+  background-image:
+    repeating-linear-gradient(
+      135deg,
+      rgba(197, 164, 109, 0.035) 0px,
+      rgba(197, 164, 109, 0.035) 1px,
+      transparent 1px,
+      transparent 34px
+    ),
+    radial-gradient(circle at 85% 15%, rgba(102, 132, 91, 0.16), transparent 45%),
+    radial-gradient(circle at 10% 90%, rgba(121, 86, 59, 0.18), transparent 45%);
+}
+
+.bg-ivory-subtle {
+  background-color: #FFFDF6;
+  background-image: radial-gradient(circle at 90% 10%, rgba(197, 164, 109, 0.07), transparent 40%);
+}
+
+@media (prefers-reduced-motion: reduce) {
+  html {
+    scroll-behavior: auto;
+  }
+}
+
+/* Clean scrollbar for category tabs and horizontal strips */
+.no-scrollbar::-webkit-scrollbar {
+  display: none;
+}
+.no-scrollbar {
+  -ms-overflow-style: none;
+  scrollbar-width: none;
+}
+
+/* Print layout for receipts & QR stickers */
+@media print {
+  body {
+    background: #ffffff !important;
+    color: #000000 !important;
+  }
+  .no-print {
+    display: none !important;
+  }
+  .print-only {
+    display: block !important;
+  }
+  .print-break-inside-avoid {
+    break-inside: avoid;
+    page-break-inside: avoid;
+  }
+}
+
+.print-only {
+  display: none;
+}

@@ -1,0 +1,574 @@
+rules_version = '2';
+service cloud.firestore {
+  match /databases/{database}/documents {
+
+    // Global default-deny safety net
+    match /{document=**} {
+      allow read, write: if false;
+    }
+
+    // ------------------------------------------------------------------------
+    // Global Primitives & Email/Password RBAC Helpers (Zero Google OAuth)
+    // ------------------------------------------------------------------------
+
+    function isValidId(id) {
+      return id is string && id.size() >= 1 && id.size() <= 128 && id.matches('^[a-zA-Z0-9_\\-]+$');
+    }
+
+    function incoming() {
+      return request.resource.data;
+    }
+
+    function existing() {
+      return resource.data;
+    }
+
+    function isSignedIn() {
+      return request.auth != null;
+    }
+
+    // Strictly enforce Email/Password authentication; reject OAuth/anonymous tokens
+    function isPasswordUser() {
+      return isSignedIn()
+        && request.auth.token.email is string
+        && request.auth.token.firebase is map
+        && request.auth.token.firebase.sign_in_provider == 'password';
+    }
+
+    function emailSlug(email) {
+      return email.lower()
+        .replace('@', '_at_')
+        .replace('\\.', '_dot_')
+        .replace('[^a-z0-9_]', '_');
+    }
+
+    function myEmailSlug() {
+      return emailSlug(request.auth.token.email);
+    }
+
+    function staffDocPath(slug) {
+      return /databases/$(database)/documents/staff/$(slug);
+    }
+
+    // One-time bootstrap claim for the configured owner email before any staff record exists for it.
+    // Strictly requires verified email to prevent pre-registration spoofing.
+    function isBootstrapOwner() {
+      return isPasswordUser()
+        && request.auth.token.email_verified == true
+        && request.auth.token.email.lower() == 'apcreative1503@gmail.com'
+        && !exists(staffDocPath('apcreative1503_at_gmail_dot_com'));
+    }
+
+    // Every provisioned staff record is pinned to the Firebase Auth UID created by the Owner.
+    function hasActiveStaffRole(allowedRoles) {
+      let slug = myEmailSlug();
+      return isPasswordUser()
+        && exists(staffDocPath(slug))
+        && get(staffDocPath(slug)).data.isActive == true
+        && get(staffDocPath(slug)).data.uid == request.auth.uid
+        && get(staffDocPath(slug)).data.email.lower() == request.auth.token.email.lower()
+        && get(staffDocPath(slug)).data.role in allowedRoles;
+    }
+
+    function isOwner() {
+      return isBootstrapOwner() || hasActiveStaffRole(['OWNER']);
+    }
+
+    function isAdminOrOwner() {
+      return isBootstrapOwner() || hasActiveStaffRole(['OWNER', 'ADMIN']);
+    }
+
+    function isKasir() {
+      return hasActiveStaffRole(['KASIR']);
+    }
+
+    function isDapur() {
+      return hasActiveStaffRole(['DAPUR']);
+    }
+
+    function isFinanceViewer() {
+      return isBootstrapOwner() || hasActiveStaffRole(['OWNER', 'ADMIN', 'KASIR']);
+    }
+
+    function isStaff() {
+      return isBootstrapOwner() || hasActiveStaffRole(['OWNER', 'ADMIN', 'KASIR', 'DAPUR']);
+    }
+
+    function isSafeUrl(val, maxLen) {
+      return val is string
+        && val.size() <= maxLen
+        && (val == ''
+          || (val.matches('^/[^/].*') && !val.matches('.*javascript:.*'))
+          || val.matches('^https?://.*'));
+    }
+
+    // ------------------------------------------------------------------------
+    // Validation Blueprints (called on both create and update)
+    // ------------------------------------------------------------------------
+
+    function isValidSettings(data) {
+      let keys = [
+        'name', 'tagline', 'description', 'logoUrl', 'heroImageUrl',
+        'phone', 'address', 'operatingHours', 'promoText', 'productionUrl',
+        'stockEnabled', 'initialized', 'ownerClaimed', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.tagline is string && data.tagline.size() <= 200
+        && data.description is string && data.description.size() <= 1000
+        && isSafeUrl(data.logoUrl, 500)
+        && isSafeUrl(data.heroImageUrl, 500)
+        && data.phone is string && data.phone.size() <= 40
+        && data.address is string && data.address.size() <= 400
+        && data.operatingHours is string && data.operatingHours.size() <= 200
+        && data.promoText is string && data.promoText.size() <= 240
+        && isSafeUrl(data.productionUrl, 300)
+        && data.stockEnabled is bool
+        && data.initialized is bool
+        && data.ownerClaimed is bool
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidStaff(data) {
+      let keys = ['email', 'name', 'role', 'isActive', 'uid', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.email is string && data.email.size() >= 3 && data.email.size() <= 160
+        && data.email.matches('^[^@\\s]+@[^@\\s]+\\.[^@\\s]+$')
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.role in ['OWNER', 'ADMIN', 'KASIR', 'DAPUR']
+        && data.isActive is bool
+        && data.uid is string && data.uid.size() >= 1 && data.uid.size() <= 128
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidCategory(data) {
+      let keys = ['name', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 80
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidMenuItem(data) {
+      let keys = [
+        'name', 'description', 'price', 'categoryId', 'categoryName',
+        'imageUrl', 'isAvailable', 'isBestseller', 'isRecommended',
+        'stock', 'lowStockThreshold', 'sortOrder', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.name is string && data.name.size() >= 1 && data.name.size() <= 120
+        && data.description is string && data.description.size() <= 600
+        && data.price is number && data.price >= 0 && data.price <= 100000000
+        && isValidId(data.categoryId)
+        && data.categoryName is string && data.categoryName.size() >= 1 && data.categoryName.size() <= 80
+        && isSafeUrl(data.imageUrl, 500)
+        && data.isAvailable is bool
+        && data.isBestseller is bool
+        && data.isRecommended is bool
+        && data.stock is number && data.stock >= 0 && data.stock <= 1000000
+        && data.lowStockThreshold is number && data.lowStockThreshold >= 0 && data.lowStockThreshold <= 100000
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTable(data) {
+      let keys = ['number', 'label', 'area', 'capacity', 'isActive', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.number is string && data.number.size() >= 1 && data.number.size() <= 20
+        && data.number.matches('^[a-zA-Z0-9_\\-]+$')
+        && data.label is string && data.label.size() >= 1 && data.label.size() <= 60
+        && data.area is string && data.area.size() <= 80
+        && data.capacity is number && data.capacity >= 1 && data.capacity <= 100
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidGalleryItem(data) {
+      let keys = ['title', 'caption', 'imageUrl', 'sortOrder', 'isActive', 'createdAt', 'updatedAt'];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.title is string && data.title.size() >= 1 && data.title.size() <= 120
+        && data.caption is string && data.caption.size() <= 300
+        && data.imageUrl is string && data.imageUrl.size() >= 1 && isSafeUrl(data.imageUrl, 500)
+        && data.sortOrder is number && data.sortOrder >= 0 && data.sortOrder <= 10000
+        && data.isActive is bool
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderItemMap(item) {
+      let keys = ['menuItemId', 'name', 'price', 'quantity', 'subtotal', 'imageUrl', 'note'];
+      return item is map
+        && item.keys().hasAll(keys)
+        && item.keys().hasOnly(keys)
+        && isValidId(item.menuItemId)
+        && item.name is string && item.name.size() >= 1 && item.name.size() <= 120
+        && item.price is number && item.price > 0 && item.price <= 100000000
+        && item.quantity is number && item.quantity >= 1 && item.quantity <= 99
+        && item.subtotal is number && item.subtotal == item.price * item.quantity
+        && isSafeUrl(item.imageUrl, 500)
+        && item.note is string && item.note.size() <= 200;
+    }
+
+    function isValidOrder(data) {
+      let keys = [
+        'orderNumber', 'trackingToken', 'customerName', 'customerPhone',
+        'orderMethod', 'tableNumber', 'deliveryAddress', 'notes',
+        'items', 'itemCount', 'subtotal', 'total',
+        'paymentMethod', 'paymentStatus', 'status', 'kitchenSubStatus',
+        'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40
+        && isValidId(data.trackingToken) && data.trackingToken.size() >= 12
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.customerPhone is string && data.customerPhone.size() >= 4 && data.customerPhone.size() <= 40
+        && data.orderMethod in ['MAKAN_DI_TEMPAT', 'TAKE_AWAY', 'DIBUNGKUS', 'DELIVERY']
+        && data.tableNumber is string && data.tableNumber.size() <= 40
+        && (data.orderMethod != 'MAKAN_DI_TEMPAT' || data.tableNumber.size() >= 1)
+        && data.deliveryAddress is string && data.deliveryAddress.size() <= 500
+        && (data.orderMethod != 'DELIVERY' || data.deliveryAddress.size() >= 8)
+        && data.notes is string && data.notes.size() <= 500
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidOrderItemMap(data.items[0])
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 500000000
+        && data.total is number && data.total == data.subtotal
+        && data.paymentMethod in ['BAYAR_DI_KASIR', 'COD']
+        && ((data.orderMethod == 'DELIVERY' && data.paymentMethod == 'COD')
+          || (data.orderMethod != 'DELIVERY' && data.paymentMethod == 'BAYAR_DI_KASIR'))
+        && data.paymentStatus in ['BELUM_BAYAR', 'LUNAS', 'DIBATALKAN']
+        && data.status in ['PESANAN_BARU', 'DIKONFIRMASI', 'SEDANG_DIMASAK', 'SIAP_DISAJIKAN', 'SELESAI', 'DIBATALKAN']
+        && data.kitchenSubStatus in ['MENUNGGU', 'MULAI_DIMASAK', 'SEDANG_DIPROSES', 'SIAP_DISAJIKAN']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidOrderStatusPublic(data) {
+      let keys = [
+        'orderId', 'orderNumber', 'orderMethod', 'tableNumber',
+        'total', 'itemCount', 'paymentMethod', 'paymentStatus',
+        'status', 'createdAt', 'updatedAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && isValidId(data.orderId)
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40
+        && data.orderMethod in ['MAKAN_DI_TEMPAT', 'TAKE_AWAY', 'DIBUNGKUS', 'DELIVERY']
+        && data.tableNumber is string && data.tableNumber.size() <= 40
+        && data.total is number && data.total > 0 && data.total <= 500000000
+        && data.itemCount is number && data.itemCount >= 1 && data.itemCount <= 500
+        && data.paymentMethod in ['BAYAR_DI_KASIR', 'COD']
+        && data.paymentStatus in ['BELUM_BAYAR', 'LUNAS', 'DIBATALKAN']
+        && data.status in ['PESANAN_BARU', 'DIKONFIRMASI', 'SEDANG_DIMASAK', 'SIAP_DISAJIKAN', 'SELESAI', 'DIBATALKAN']
+        && data.createdAt is timestamp
+        && data.updatedAt is timestamp;
+    }
+
+    function isValidTransaction(data) {
+      let keys = [
+        'transactionNumber', 'orderId', 'orderNumber', 'customerName',
+        'orderMethod', 'tableNumber', 'paymentMethod', 'items',
+        'subtotal', 'total', 'amountPaid', 'changeAmount',
+        'cashierEmail', 'cashierName', 'createdAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && data.transactionNumber is string && data.transactionNumber.size() >= 4 && data.transactionNumber.size() <= 40
+        && isValidId(data.orderId)
+        && data.orderNumber is string && data.orderNumber.size() >= 4 && data.orderNumber.size() <= 40
+        && data.customerName is string && data.customerName.size() >= 1 && data.customerName.size() <= 120
+        && data.orderMethod in ['MAKAN_DI_TEMPAT', 'TAKE_AWAY', 'DIBUNGKUS', 'DELIVERY']
+        && data.tableNumber is string && data.tableNumber.size() <= 40
+        && data.paymentMethod in ['BAYAR_DI_KASIR', 'COD']
+        && data.items is list && data.items.size() >= 1 && data.items.size() <= 50
+        && isValidOrderItemMap(data.items[0])
+        && data.subtotal is number && data.subtotal > 0 && data.subtotal <= 500000000
+        && data.total is number && data.total == data.subtotal
+        && data.amountPaid is number && data.amountPaid >= data.total && data.amountPaid <= 1000000000
+        && data.changeAmount is number && data.changeAmount == data.amountPaid - data.total
+        && data.cashierEmail is string && data.cashierEmail.size() >= 3 && data.cashierEmail.size() <= 160
+        && data.cashierName is string && data.cashierName.size() >= 1 && data.cashierName.size() <= 120
+        && data.createdAt is timestamp;
+    }
+
+    function isValidStockLog(data) {
+      let keys = [
+        'menuItemId', 'menuItemName', 'change', 'previousStock',
+        'newStock', 'reason', 'actorEmail', 'createdAt'
+      ];
+      return data.keys().hasAll(keys)
+        && data.keys().hasOnly(keys)
+        && isValidId(data.menuItemId)
+        && data.menuItemName is string && data.menuItemName.size() >= 1 && data.menuItemName.size() <= 120
+        && data.change is number && data.change >= -100000 && data.change <= 100000
+        && data.previousStock is number && data.previousStock >= 0 && data.previousStock <= 1000000
+        && data.newStock is number && data.newStock >= 0 && data.newStock <= 1000000
+        && data.newStock == data.previousStock + data.change
+        && data.reason is string && data.reason.size() >= 1 && data.reason.size() <= 240
+        && data.actorEmail is string && data.actorEmail.size() >= 3 && data.actorEmail.size() <= 160
+        && data.createdAt is timestamp;
+    }
+
+    function orderImmutableFieldsUnchanged() {
+      return incoming().orderNumber == existing().orderNumber
+        && incoming().trackingToken == existing().trackingToken
+        && incoming().customerName == existing().customerName
+        && incoming().customerPhone == existing().customerPhone
+        && incoming().orderMethod == existing().orderMethod
+        && incoming().tableNumber == existing().tableNumber
+        && incoming().deliveryAddress == existing().deliveryAddress
+        && incoming().notes == existing().notes
+        && incoming().items == existing().items
+        && incoming().itemCount == existing().itemCount
+        && incoming().subtotal == existing().subtotal
+        && incoming().total == existing().total
+        && incoming().paymentMethod == existing().paymentMethod
+        && incoming().createdAt == existing().createdAt;
+    }
+
+    function linkedOrderMatchesPublicStatus(trackingToken, data) {
+      let orderPath = /databases/$(database)/documents/orders/$(data.orderId);
+      return existsAfter(orderPath)
+        && getAfter(orderPath).data.trackingToken == trackingToken
+        && getAfter(orderPath).data.orderNumber == data.orderNumber
+        && getAfter(orderPath).data.total == data.total;
+    }
+
+    function transactionMatchesOrder(data) {
+      let orderPath = /databases/$(database)/documents/orders/$(data.orderId);
+      return exists(orderPath)
+        && get(orderPath).data.orderNumber == data.orderNumber
+        && get(orderPath).data.total == data.total
+        && get(orderPath).data.paymentStatus == 'BELUM_BAYAR'
+        && get(orderPath).data.status != 'DIBATALKAN'
+        && getAfter(orderPath).data.paymentStatus == 'LUNAS';
+    }
+
+    // ------------------------------------------------------------------------
+    // Exhaustive Collection Rules (all 10 blueprint collections)
+    // ------------------------------------------------------------------------
+
+    match /settings/{settingId} {
+      allow get: if isValidId(settingId) && settingId == 'public';
+      allow list: if false;
+      allow create, update: if isValidId(settingId)
+        && settingId == 'public'
+        && isValidSettings(incoming())
+        && incoming().updatedAt == request.time
+        && incoming().ownerClaimed == true
+        && isOwner();
+      allow delete: if false;
+    }
+
+    match /staff/{staffId} {
+      allow get: if isValidId(staffId)
+        && isPasswordUser()
+        && (isOwner() || (staffId == myEmailSlug() && (resource == null || existing().uid == request.auth.uid)));
+      allow list: if isOwner() && request.query.limit <= 100;
+      allow create: if isValidId(staffId)
+        && isValidStaff(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && staffId == emailSlug(incoming().email)
+        && (
+          // Action: Existing active Owner provisions a new staff member (or another owner)
+          hasActiveStaffRole(['OWNER'])
+          // Action: One-time verified bootstrap Owner claims their own pinned account
+          || (isBootstrapOwner()
+            && staffId == 'apcreative1503_at_gmail_dot_com'
+            && incoming().uid == request.auth.uid
+            && incoming().role == 'OWNER'
+            && incoming().isActive == true)
+        );
+      allow update: if isValidStaff(incoming())
+        && isValidId(staffId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().email == existing().email
+        && incoming().uid == existing().uid
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'role', 'isActive', 'updatedAt'])
+        && isOwner()
+        // Guard against self-demotion or self-deactivation lockout
+        && (existing().uid != request.auth.uid || (incoming().role == 'OWNER' && incoming().isActive == true));
+      allow delete: if isValidId(staffId)
+        && isOwner()
+        && existing().uid != request.auth.uid;
+    }
+
+    match /categories/{categoryId} {
+      allow get: if isValidId(categoryId);
+      allow list: if request.query.limit <= 100;
+      allow create: if isValidId(categoryId)
+        && isValidCategory(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdminOrOwner();
+      allow update: if isValidCategory(incoming())
+        && isValidId(categoryId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['name', 'sortOrder', 'isActive', 'updatedAt'])
+        && isAdminOrOwner();
+      allow delete: if isValidId(categoryId) && isAdminOrOwner();
+    }
+
+    match /menu_items/{itemId} {
+      allow get: if isValidId(itemId);
+      allow list: if request.query.limit <= 250;
+      allow create: if isValidId(itemId)
+        && isValidMenuItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdminOrOwner();
+      allow update: if isValidMenuItem(incoming())
+        && isValidId(itemId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly([
+          'name', 'description', 'price', 'categoryId', 'categoryName',
+          'imageUrl', 'isAvailable', 'isBestseller', 'isRecommended',
+          'stock', 'lowStockThreshold', 'sortOrder', 'updatedAt'
+        ])
+        && isAdminOrOwner();
+      allow delete: if isValidId(itemId) && isAdminOrOwner();
+    }
+
+    match /tables/{tableId} {
+      allow get: if isValidId(tableId);
+      allow list: if request.query.limit <= 100;
+      allow create: if isValidId(tableId)
+        && isValidTable(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdminOrOwner();
+      allow update: if isValidTable(incoming())
+        && isValidId(tableId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['number', 'label', 'area', 'capacity', 'isActive', 'updatedAt'])
+        && isAdminOrOwner();
+      allow delete: if isValidId(tableId) && isAdminOrOwner();
+    }
+
+    match /gallery_items/{galleryId} {
+      allow get: if isValidId(galleryId);
+      allow list: if request.query.limit <= 100;
+      allow create: if isValidId(galleryId)
+        && isValidGalleryItem(incoming())
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && isAdminOrOwner();
+      allow update: if isValidGalleryItem(incoming())
+        && isValidId(galleryId)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().diff(existing()).affectedKeys().hasOnly(['title', 'caption', 'imageUrl', 'sortOrder', 'isActive', 'updatedAt'])
+        && isAdminOrOwner();
+      allow delete: if isValidId(galleryId) && isAdminOrOwner();
+    }
+
+    match /orders/{orderId} {
+      allow get: if isValidId(orderId) && isStaff();
+      allow list: if isStaff() && request.query.limit <= 300;
+      // Guest QR & online ordering (no login required): strict schema, forced initial state, atomic status doc
+      allow create: if isValidId(orderId)
+        && isValidOrder(incoming())
+        && incoming().status == 'PESANAN_BARU'
+        && incoming().paymentStatus == 'BELUM_BAYAR'
+        && incoming().kitchenSubStatus == 'MENUNGGU'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && existsAfter(/databases/$(database)/documents/order_status/$(incoming().trackingToken));
+      allow update: if isValidOrder(incoming())
+        && isValidId(orderId)
+        && orderImmutableFieldsUnchanged()
+        && incoming().updatedAt == request.time
+        && (
+          (isAdminOrOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'kitchenSubStatus', 'paymentStatus', 'updatedAt']))
+          || (isKasir()
+            && existing().status != 'DIBATALKAN'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'kitchenSubStatus', 'paymentStatus', 'updatedAt']))
+          || (isDapur()
+            && existing().status in ['PESANAN_BARU', 'DIKONFIRMASI', 'SEDANG_DIMASAK', 'SIAP_DISAJIKAN']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'kitchenSubStatus', 'updatedAt'])
+            && incoming().status in ['SEDANG_DIMASAK', 'SIAP_DISAJIKAN']
+            && incoming().kitchenSubStatus in ['MULAI_DIMASAK', 'SEDANG_DIPROSES', 'SIAP_DISAJIKAN'])
+        );
+      allow delete: if isValidId(orderId) && isOwner();
+    }
+
+    match /order_status/{trackingToken} {
+      allow get: if isValidId(trackingToken) && trackingToken.size() >= 12;
+      allow list: if false;
+      allow create: if isValidId(trackingToken)
+        && trackingToken.size() >= 12
+        && isValidOrderStatusPublic(incoming())
+        && incoming().status == 'PESANAN_BARU'
+        && incoming().paymentStatus == 'BELUM_BAYAR'
+        && incoming().createdAt == request.time
+        && incoming().updatedAt == request.time
+        && linkedOrderMatchesPublicStatus(trackingToken, incoming());
+      allow update: if isValidOrderStatusPublic(incoming())
+        && isValidId(trackingToken)
+        && incoming().createdAt == existing().createdAt
+        && incoming().updatedAt == request.time
+        && incoming().orderId == existing().orderId
+        && incoming().orderNumber == existing().orderNumber
+        && incoming().orderMethod == existing().orderMethod
+        && incoming().tableNumber == existing().tableNumber
+        && incoming().total == existing().total
+        && incoming().itemCount == existing().itemCount
+        && incoming().paymentMethod == existing().paymentMethod
+        && (
+          (isAdminOrOwner()
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']))
+          || (isKasir()
+            && existing().status != 'DIBATALKAN'
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'paymentStatus', 'updatedAt']))
+          || (isDapur()
+            && existing().status in ['PESANAN_BARU', 'DIKONFIRMASI', 'SEDANG_DIMASAK', 'SIAP_DISAJIKAN']
+            && incoming().diff(existing()).affectedKeys().hasOnly(['status', 'updatedAt'])
+            && incoming().status in ['SEDANG_DIMASAK', 'SIAP_DISAJIKAN'])
+        );
+      allow delete: if isValidId(trackingToken) && isOwner();
+    }
+
+    match /transactions/{transactionId} {
+      allow get: if isValidId(transactionId) && isFinanceViewer();
+      allow list: if isFinanceViewer() && request.query.limit <= 300;
+      allow create: if isValidId(transactionId)
+        && isValidTransaction(incoming())
+        && incoming().createdAt == request.time
+        && isFinanceViewer()
+        && incoming().cashierEmail.lower() == request.auth.token.email.lower()
+        && transactionMatchesOrder(incoming());
+      allow update: if false;
+      allow delete: if isValidId(transactionId) && isOwner();
+    }
+
+    match /stock_logs/{logId} {
+      allow get: if isValidId(logId) && isAdminOrOwner();
+      allow list: if isAdminOrOwner() && request.query.limit <= 200;
+      allow create: if isValidId(logId)
+        && isValidStockLog(incoming())
+        && incoming().createdAt == request.time
+        && isAdminOrOwner()
+        && incoming().actorEmail.lower() == request.auth.token.email.lower();
+      allow update: if false;
+      allow delete: if isValidId(logId) && isOwner();
+    }
+  }
+}
